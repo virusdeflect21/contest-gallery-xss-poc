@@ -9,6 +9,17 @@
 
 ---
 
+## Minimum Access Required
+
+| Configuration | Minimum Role |
+|---|---|
+| Default (`RegUserUploadOnly=1`) | **Subscriber** — any registered user |
+| Public uploads (`RegUserUploadOnly=0`) | **Unauthenticated** — no account needed |
+
+The exploit requires only a Subscriber-level account on a default WordPress installation. No special capabilities, no admin access, no Editor/Author role needed.
+
+---
+
 ## Summary
 
 The frontend upload handler (`users-upload-check.php`) stores form-field entries using the field **type and field ID supplied by the client**, without validating them against the gallery's form-field definitions. An attacker stores an entry with `Field_Type='url-f'` for a field that is actually a plain text field. The gallery-grid JavaScript renderer (`setInfoGalleryDiv` in `cg_gallery.min.js`) treats `url-f` content as a URL and wraps it in `<a href="...">`, checking only `indexOf("http")`. A `javascript:` URI containing `http` inside a `//` comment defeats that check, producing a clickable `javascript:` link that executes in the site origin when a visitor clicks the entry title after any JS re-render (e.g. using the gallery search box).
@@ -118,11 +129,6 @@ javascript:opener.window.__cgxss=9//http
 
 The `//http` comment defeats the `indexOf("http")` check — without it, the sink prefixes `http://` and the payload is inert. The `opener.window` reaches back to the gallery page from the `_href` named target context, executing in the site origin.
 
-For a real-world payload (e.g. session hijacking):
-```
-javascript:fetch('/wp-admin/admin-ajax.php?action=...',{method:'POST',credentials:'include',body:'...'}})//http
-```
-
 ## Negative Controls (verified)
 
 | Submitted type | Payload | Result |
@@ -130,8 +136,6 @@ javascript:fetch('/wp-admin/admin-ajax.php?action=...',{method:'POST',credential
 | `url` (confused) on text field | `javascript:opener.window.__cgxss=9//http` | `<a href="javascript:...">` — **XSS executes** |
 | `nf` (honest text type) | Same payload | Plaintext `<p>` — no link, no execution |
 | `url` | `javascript:...=88` (no "http") | `<a href="http://javascript:...">` — prefixed, inert |
-
-Control 1 proves the **type confusion** arms the payload. Control 2 proves the **`//http` comment** defeats the check.
 
 ## Impact
 
@@ -147,14 +151,6 @@ Any visitor (including administrators) who triggers a gallery re-render (search/
 
 ## Novelty
 
-No public CVE covers version 35.0.1 (Patchstack DB lists 53 entries; newest fixed version is 34.0.6). Version diffing confirms the vulnerable code path (`setInfoGalleryDiv` url-f branch, `users-upload-check.php` insert-loop type handling, `cg-json-upload-form-info-data-files-new.php`) is **byte-identical** across 30.0.6–35.0.1 and was **never modified** by any of the four 2026 stored-XSS security releases (30.0.7, 34.0.2, 34.0.6 covering CVE-2026-65447, -61986, -111837, -140999, -140995).
+No public CVE covers version 35.0.1 (Patchstack DB lists 53 entries; newest fixed version is 34.0.6). Version diffing confirms the vulnerable code path is **byte-identical** across 30.0.6–35.0.1 and was **never modified** by any of the four 2026 stored-XSS security releases.
 
-## References
-
-- Plugin: https://wordpress.org/plugins/contest-gallery/
-- Patchstack DB: https://patchstack.com/database/Wordpress/Plugin/contest-gallery
-- Vendor VDP: https://patchstack.com/database/report/wordpress/plugin/contest-gallery
-
----
-
-*Discovered and reproduced: 2026-12-22. Tested on WordPress 7.2 / PHP 8.3 / MariaDB, default gallery configuration.*
+-
